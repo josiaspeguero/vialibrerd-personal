@@ -2,9 +2,13 @@ import cv2
 import time
 import os
 import datetime
-from modules.config import ROJO, VERDE, VIDEO_PATH
+import random
+import threading
+from modules.config import ROJO, VERDE, VIDEO_PATH, DOMINICAN_LOCATIONS
 from modules.detectors import Detector
+from modules.tracker import Tracker
 from modules.data_manager import save_data
+from modules.notifications import send_speeding_alert
 
 VIOLATION_DIR = "infracciones"
 if not os.path.exists(VIOLATION_DIR):
@@ -13,6 +17,7 @@ if not os.path.exists(VIOLATION_DIR):
 def main():
     try:
         detector = Detector()
+        tracker = Tracker()
     except IOError as e:
         print(e)
         return
@@ -22,6 +27,9 @@ def main():
     if not cap.isOpened():
         print(f"Error opening video: {VIDEO_PATH}")
         return
+
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    delay = int(1000 / fps) if fps > 0 else 30
 
     traffic_light_state = ROJO
     green_start_time = 0
@@ -38,8 +46,38 @@ def main():
         if not ret:
             break
 
-        people_count = detector.detect_people(frame)
-        car_count = detector.detect_cars(frame)
+        people_rects = detector.detect_people(frame)
+        car_rects = detector.detect_cars(frame)
+        
+        people_count = len(people_rects)
+        car_count = len(car_rects)
+        
+        # Track cars
+        video_timestamp = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+        objects, speeds = tracker.update(car_rects, video_timestamp)
+        
+        for (object_id, centroid) in objects.items():
+            speed = speeds.get(object_id, 0)
+            
+            # Check for speeding (> 40 km/h)
+            # Send alert every 4 seconds if speeding persists (global cooldown)
+            current_time = time.time()
+            if speed > 40:
+                if current_time - last_email_sent_time >= 4.0:
+                    print(f"¡ALERTA! Vehículo {object_id} excediendo límite de velocidad ({speed:.1f} km/h)")
+                    
+                    # Select random location
+                    location = random.choice(DOMINICAN_LOCATIONS)
+                    
+                    # Send email in a separate thread to avoid freezing the video
+                    threading.Thread(target=send_speeding_alert, args=(object_id, speed, location)).start()
+                    
+                    last_email_sent_time = current_time
+            
+            text = f"ID {object_id}: {speed:.1f} km/h"
+            cv2.putText(frame, text, (centroid[0] - 10, centroid[1] - 10),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+            cv2.circle(frame, (centroid[0], centroid[1]), 4, (0, 255, 0), -1)
         
         current_time = time.time()
 
@@ -85,7 +123,7 @@ def main():
 
         cv2.imshow("Smart Traffic Light", frame)
 
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        if cv2.waitKey(delay) & 0xFF == ord("q"):
             break
 
     cap.release()
