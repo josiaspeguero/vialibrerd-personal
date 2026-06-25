@@ -35,6 +35,7 @@ def main():
     green_start_time = 0
     last_person_check_time = time.time()
     last_save_time = time.time()
+    last_email_sent_time = 0
     
     last_printed_state = ""
     last_people_count = 0
