@@ -1,4 +1,24 @@
-__pycache__/
-*.pyc
-.env
+# Docker files (keep these)
+Dockerfile*
+.dockerignore
+
+# Python virtual environments
+.venv/
+env/
 venv/
+
+# Essential temporary files
+*.tmp
+*.temp
+*~
+
+# Editor backups and swap files
+*.swp
+*.swo
+
+# System temporary files
+tmp/
+/temp/
+
+# Simple .gitignore for the project
+# Most project files should be committed, only ignore build artifacts and temporary files
